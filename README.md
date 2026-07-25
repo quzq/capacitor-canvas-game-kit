@@ -4,6 +4,17 @@ A thin Capacitor kit for turning Web Canvas games into mobile apps.
 
 This is not a game engine. It is a small wrapper around ordinary Canvas games.
 
+## Release status
+
+Current version: `v0.1.0`
+
+This first release is intentionally small. It proves the wrapper shape:
+
+- run a browser-first Canvas game,
+- normalize input,
+- scale a fixed logical Canvas,
+- then wrap it with Capacitor for Android/iOS.
+
 ## Stack
 
 - TypeScript
@@ -75,3 +86,35 @@ export type Game = {
 ```
 
 The game reads `InputState` only. Keyboard, virtual controller, and physical gamepad inputs are normalized by the wrapper.
+
+## Input notes
+
+`InputState` includes continuous button state and latched press events:
+
+```ts
+type InputState = {
+  left: boolean
+  right: boolean
+  up: boolean
+  down: boolean
+  a: boolean
+  b: boolean
+  start: boolean
+  aPressed: boolean
+  bPressed: boolean
+  startPressed: boolean
+}
+```
+
+Use `a`, `b`, and `start` for held input.
+Use `aPressed`, `bPressed`, and `startPressed` for one-shot actions such as jump, attack, menu confirm, or pause.
+
+## Validation sample
+
+The companion browser-first sample game is:
+
+```txt
+quzq/sample-2d-game-1
+```
+
+It exists to validate the intended workflow: first make a normal Web Canvas game, then move it into this Capacitor wrapper.
