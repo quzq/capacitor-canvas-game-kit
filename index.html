@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#111111" />
+    <title>Capacitor Canvas Game Kit</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-shell">
+        <canvas id="game" aria-label="game canvas"></canvas>
+
+        <div id="virtual-controller" data-visible="true" aria-label="virtual controller">
+          <div class="dpad">
+            <button data-input-button="up" aria-label="up">▲</button>
+            <button data-input-button="left" aria-label="left">◀</button>
+            <button data-input-button="right" aria-label="right">▶</button>
+            <button data-input-button="down" aria-label="down">▼</button>
+          </div>
+
+          <div class="action-buttons">
+            <button data-input-button="b" aria-label="B">B</button>
+            <button data-input-button="a" aria-label="A">A</button>
+          </div>
+
+          <button class="start-button" data-input-button="start" aria-label="start">START</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
