@@ -34,8 +34,13 @@ const KEY_MAP: Record<string, InputButton> = {
 
 type RawInputState = Record<InputButton, boolean>
 
+type RawInputSnapshot = {
+  down: RawInputState
+  pressed: RawInputState
+}
+
 type InputSource = {
-  update: () => RawInputState
+  update: () => RawInputSnapshot
   destroy?: () => void
 }
 
@@ -51,46 +56,76 @@ function createEmptyRawState(): RawInputState {
   }
 }
 
-function mergeRawStates(states: RawInputState[]): RawInputState {
-  const merged = createEmptyRawState()
+function createEmptySnapshot(): RawInputSnapshot {
+  return {
+    down: createEmptyRawState(),
+    pressed: createEmptyRawState(),
+  }
+}
 
-  for (const state of states) {
+function mergeRawSnapshots(snapshots: RawInputSnapshot[]): RawInputSnapshot {
+  const merged = createEmptySnapshot()
+
+  for (const snapshot of snapshots) {
     for (const button of INPUT_BUTTONS) {
-      merged[button] ||= state[button]
+      merged.down[button] ||= snapshot.down[button]
+      merged.pressed[button] ||= snapshot.pressed[button]
     }
   }
 
   return merged
 }
 
-function toInputState(current: RawInputState, previous: InputState): InputState {
+function toInputState(current: RawInputSnapshot, previous: InputState): InputState {
   return {
-    ...current,
-    aPressed: current.a && !previous.a,
-    bPressed: current.b && !previous.b,
-    startPressed: current.start && !previous.start,
+    ...current.down,
+    aPressed: current.pressed.a || (current.down.a && !previous.a),
+    bPressed: current.pressed.b || (current.down.b && !previous.b),
+    startPressed: current.pressed.start || (current.down.start && !previous.start),
   }
 }
 
 export function createKeyboardInputSource(): InputSource {
-  const state = createEmptyRawState()
+  const down = createEmptyRawState()
+  const pressed = createEmptyRawState()
 
-  const setKey = (event: KeyboardEvent, pressed: boolean) => {
+  const handleKeyDown = (event: KeyboardEvent) => {
     const button = KEY_MAP[event.code]
     if (!button) return
 
     event.preventDefault()
-    state[button] = pressed
+
+    if (!down[button]) {
+      pressed[button] = true
+    }
+
+    down[button] = true
   }
 
-  const handleKeyDown = (event: KeyboardEvent) => setKey(event, true)
-  const handleKeyUp = (event: KeyboardEvent) => setKey(event, false)
+  const handleKeyUp = (event: KeyboardEvent) => {
+    const button = KEY_MAP[event.code]
+    if (!button) return
+
+    event.preventDefault()
+    down[button] = false
+  }
 
   window.addEventListener('keydown', handleKeyDown)
   window.addEventListener('keyup', handleKeyUp)
 
   return {
-    update: () => ({ ...state }),
+    update: () => {
+      const snapshot = {
+        down: { ...down },
+        pressed: { ...pressed },
+      }
+
+      for (const button of INPUT_BUTTONS) {
+        pressed[button] = false
+      }
+
+      return snapshot
+    },
     destroy: () => {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
@@ -99,21 +134,26 @@ export function createKeyboardInputSource(): InputSource {
 }
 
 export function createVirtualControllerInputSource(elementId: string): InputSource {
-  const state = createEmptyRawState()
+  const down = createEmptyRawState()
+  const pressed = createEmptyRawState()
   const root = document.getElementById(elementId)
 
   if (!root) {
-    return { update: createEmptyRawState }
+    return { update: createEmptySnapshot }
   }
 
-  const setButton = (target: EventTarget | null, pressed: boolean) => {
+  const setButton = (target: EventTarget | null, isDown: boolean) => {
     const element = target instanceof HTMLElement ? target.closest<HTMLElement>('[data-input-button]') : null
     const button = element?.dataset.inputButton as InputButton | undefined
 
     if (!button || !INPUT_BUTTONS.includes(button)) return
 
-    state[button] = pressed
-    element.dataset.pressed = String(pressed)
+    if (isDown && !down[button]) {
+      pressed[button] = true
+    }
+
+    down[button] = isDown
+    element.dataset.pressed = String(isDown)
   }
 
   const handlePointerDown = (event: PointerEvent) => {
@@ -132,7 +172,18 @@ export function createVirtualControllerInputSource(elementId: string): InputSour
   root.addEventListener('pointerleave', handlePointerUp)
 
   return {
-    update: () => ({ ...state }),
+    update: () => {
+      const snapshot = {
+        down: { ...down },
+        pressed: { ...pressed },
+      }
+
+      for (const button of INPUT_BUTTONS) {
+        pressed[button] = false
+      }
+
+      return snapshot
+    },
     destroy: () => {
       root.removeEventListener('pointerdown', handlePointerDown)
       root.removeEventListener('pointerup', handlePointerUp)
@@ -145,24 +196,24 @@ export function createVirtualControllerInputSource(elementId: string): InputSour
 export function createGamepadInputSource(): InputSource {
   return {
     update: () => {
-      const state = createEmptyRawState()
+      const snapshot = createEmptySnapshot()
       const gamepads = navigator.getGamepads?.() ?? []
       const gamepad = [...gamepads].find((item): item is Gamepad => item !== null)
 
-      if (!gamepad) return state
+      if (!gamepad) return snapshot
 
       const horizontalAxis = gamepad.axes[0] ?? 0
       const verticalAxis = gamepad.axes[1] ?? 0
 
-      state.left = horizontalAxis < -0.35 || (gamepad.buttons[14]?.pressed ?? false)
-      state.right = horizontalAxis > 0.35 || (gamepad.buttons[15]?.pressed ?? false)
-      state.up = verticalAxis < -0.35 || (gamepad.buttons[12]?.pressed ?? false)
-      state.down = verticalAxis > 0.35 || (gamepad.buttons[13]?.pressed ?? false)
-      state.a = gamepad.buttons[0]?.pressed ?? false
-      state.b = gamepad.buttons[1]?.pressed ?? false
-      state.start = gamepad.buttons[9]?.pressed ?? false
+      snapshot.down.left = horizontalAxis < -0.35 || (gamepad.buttons[14]?.pressed ?? false)
+      snapshot.down.right = horizontalAxis > 0.35 || (gamepad.buttons[15]?.pressed ?? false)
+      snapshot.down.up = verticalAxis < -0.35 || (gamepad.buttons[12]?.pressed ?? false)
+      snapshot.down.down = verticalAxis > 0.35 || (gamepad.buttons[13]?.pressed ?? false)
+      snapshot.down.a = gamepad.buttons[0]?.pressed ?? false
+      snapshot.down.b = gamepad.buttons[1]?.pressed ?? false
+      snapshot.down.start = gamepad.buttons[9]?.pressed ?? false
 
-      return state
+      return snapshot
     },
   }
 }
@@ -177,7 +228,7 @@ export function createInputManager(sources: InputSource[]): InputManager {
 
   return {
     update: () => {
-      const currentRaw = mergeRawStates(sources.map((source) => source.update()))
+      const currentRaw = mergeRawSnapshots(sources.map((source) => source.update()))
       const current = toInputState(currentRaw, previous)
       previous = current
       return current
